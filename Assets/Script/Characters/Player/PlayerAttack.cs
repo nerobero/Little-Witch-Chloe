@@ -17,6 +17,10 @@ public class PlayerAttack : MonoBehaviour
     [Header("Chloe's attack stats")]
     [SerializeField] private float chargeAttackCDtime = 0f;
     [SerializeField] private float changeSpellCDtime = 0f;
+    // how long the button must be held before the charge effect appears (keeps quick taps clean)
+    [SerializeField] private float chargeVisualDelay = 0.15f;
+    private ChargedProjectileBase _chargingProjectile;
+    private Coroutine _chargeVisualRoutine;
     private bool _canFireCharged = true;
     public bool CanFireCharged => _canFireCharged;
     // fired every tick while the charged attack is cooling down; remaining seconds
@@ -173,23 +177,64 @@ public class PlayerAttack : MonoBehaviour
     /// <param name="chargeRatio">how fully the attack was charged, 0.0 (min) - 1.0 (full)</param>
     public void FireCharged(float chargeRatio)
     {
+        if (_chargingProjectile == null) return;
+
+        _ATKTimeSnapshot = Time.time;
+        _chargedATKTimeSnapshot = Time.time;
+        _animController.SetToIsAttacking();
+
+        var projectile = _chargingProjectile;
+        _chargingProjectile = null;
+        projectile.Release(FinalDamage, chargeRatio);
+
+        StartCoroutine(ChargedAttackCooldownRoutine(chargeAttackCDtime));
+    }
+
+    /// <summary>
+    /// Called when the attack button goes down. After a short delay (so quick taps
+    /// don't flash the effect), spawns the charged projectile in its Charge phase at
+    /// the attack point. It stays there until FireCharged or CancelCharge is called.
+    /// </summary>
+    public void BeginCharge()
+    {
+        CancelCharge();
         if (!_canFireCharged) return;
+        if (GetChargedSpawnType(_currentSpell) == ESpawnType.None) return;
 
-        ESpawnType chargedType = GetChargedSpawnType(_currentSpell);
-        if (chargedType == ESpawnType.None) return;
+        _chargeVisualRoutine = StartCoroutine(BeginChargeAfterDelay());
+    }
 
-        if (SetEnabledShootPoint(true))
+    private IEnumerator BeginChargeAfterDelay()
+    {
+        if (chargeVisualDelay > 0f) yield return new WaitForSeconds(chargeVisualDelay);
+        _chargeVisualRoutine = null;
+
+        if (!SetEnabledShootPoint(true)) yield break;
+
+        var pooled = PoolObjectManager.Instance.Get(GetChargedSpawnType(_currentSpell));
+        var projectile = pooled != null ? pooled.GetComponent<ChargedProjectileBase>() : null;
+        if (projectile == null) yield break;
+
+        bool isProjectileBG = isBackground ^ _isCrossPlatform;
+        projectile.BeginCharge(_firePoint, isProjectileBG, gameObject, _stat);
+        _chargingProjectile = projectile;
+    }
+
+    /// <summary>
+    /// Drops any pending or visible charge effect without firing (early release).
+    /// </summary>
+    public void CancelCharge()
+    {
+        if (_chargeVisualRoutine != null)
         {
-            var projectile = PoolObjectManager.Instance.Get(chargedType).GetComponent<ChargedProjectileBase>();
-            if (projectile == null) return;
+            StopCoroutine(_chargeVisualRoutine);
+            _chargeVisualRoutine = null;
+        }
 
-            _ATKTimeSnapshot = Time.time;
-            _chargedATKTimeSnapshot = Time.time;
-            _animController.SetToIsAttacking();
-            bool isProjectileBG = isBackground ^ _isCrossPlatform;
-            projectile.OnFired(_firePoint, _aimAngleDeg, FinalDamage, isProjectileBG, gameObject, _stat, chargeRatio);
-
-            StartCoroutine(ChargedAttackCooldownRoutine(chargeAttackCDtime));
+        if (_chargingProjectile != null)
+        {
+            _chargingProjectile.CancelCharge();
+            _chargingProjectile = null;
         }
     }
 

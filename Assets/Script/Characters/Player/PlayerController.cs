@@ -35,7 +35,7 @@ public class PlayerController : MonoBehaviour, PlayerInput.IBaseInputActionActio
     #endregion
 
     [Header("Attack - Input hold duration")]
-    [SerializeField] private float chargeThreshold = 3f; // seconds to trigger a charged attack
+    [SerializeField] private float chargeThreshold = 1.5f; // seconds to trigger a charged attack
     [SerializeField] private float maxChargeTime = 3f;
     private float _attackPressTime = -1f;
 
@@ -245,6 +245,7 @@ public class PlayerController : MonoBehaviour, PlayerInput.IBaseInputActionActio
         if (context.started)
         {
             _attackPressTime = Time.time; // button down — start tracking
+            _playerAttack.BeginCharge();  // shows the charge effect while the button is held
         }
         else if (context.canceled)
         {
@@ -260,6 +261,7 @@ public class PlayerController : MonoBehaviour, PlayerInput.IBaseInputActionActio
             }
             else
             {
+                _playerAttack.CancelCharge(); // released too early: drop the charge effect
                 _playerAttack.FireNormal();
             }
         }

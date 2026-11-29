@@ -25,9 +25,11 @@ public class ChargedProjectileBase : MonoBehaviour, IResetable
     [SerializeField] private ESpawnType spawnType;
     [SerializeField] private EElementType elementType;
     [SerializeField] private string fmodEventName = "";
+    // added to the spawn rotation to correct for the sprite's authored facing; set 180 if the sprite points back at the player
+    [SerializeField] private float spriteAngleOffset = 0f;
 
     [Header("Phase durations (seconds)")]
-    [SerializeField] private float chargePhaseDuration = 0.3f;
+    // the Charge phase has no fixed duration: it lasts as long as the player holds the button
     // total time spent in the Execute phase - this differs per element type, tune per prefab
     [SerializeField] private float executePhaseDuration = 2f;
     [SerializeField] private float dissipatePhaseDuration = 0.3f;
@@ -62,6 +64,8 @@ public class ChargedProjectileBase : MonoBehaviour, IResetable
     private bool _isFired = false;
     private bool _isBackground;
     private bool _isRotating = false;
+    private bool _isCharging = false;
+    private Transform _followPoint;
     private Coroutine _phaseRoutine;
 
     protected int fgLayer;
@@ -90,12 +94,26 @@ public class ChargedProjectileBase : MonoBehaviour, IResetable
             transform.Rotate(0f, 0f, rotationSpeed * Time.deltaTime);
     }
 
+    private void LateUpdate()
+    {
+        // while the player is still holding the button, the charge effect tracks the attack point
+        if (_isCharging && _followPoint != null)
+            ApplyPoseFromFollowPoint();
+    }
+
+    private void ApplyPoseFromFollowPoint()
+    {
+        // the fire point's up vector points at the cursor, so the aim angle is its z rotation + 90
+        float aimAngle = _followPoint.eulerAngles.z + 90f;
+        transform.SetPositionAndRotation(_followPoint.position, Quaternion.Euler(0f, 0f, aimAngle + spriteAngleOffset));
+    }
+
     /// <summary>
-    /// Callback function that gets called when the player fires this charged
-    /// projectile from its attack point.
+    /// Called when the player starts holding the attack button: shows the Charge phase
+    /// effect at the attack point and keeps it there until <see cref="Release"/> or
+    /// <see cref="CancelCharge"/> is called. No damage is dealt in this state.
     /// </summary>
-    /// <param name="chargeRatio">how fully the attack was charged, 0.0 (min) - 1.0 (full)</param>
-    public void OnFired(Transform firePointTransform, float fireAngle, float damage, bool firedAtBackground, GameObject Instigator, StatManager instigatorStat, float chargeRatio)
+    public void BeginCharge(Transform firePointTransform, bool firedAtBackground, GameObject Instigator, StatManager instigatorStat)
     {
         _instigatorCollider = Instigator.GetComponent<Collider2D>();
         this.instigatorStat = instigatorStat;
@@ -103,27 +121,49 @@ public class ChargedProjectileBase : MonoBehaviour, IResetable
         if (_collider != null && _instigatorCollider != null)
             Physics2D.IgnoreCollision(_collider, _instigatorCollider, true);
 
-        transform.SetPositionAndRotation(firePointTransform.position, Quaternion.Euler(0f, 0f, fireAngle));
-
+        _followPoint = firePointTransform;
         _isBackground = firedAtBackground;
         instigator = Instigator;
-        dealtDamage = damage;
         gameObject.layer = _isBackground ? bgLayer : fgLayer;
         _spriteRenderer.sortingOrder = _isBackground ? -1 : 1;
+        ApplyPoseFromFollowPoint();
 
         _isFired = true;
+        _isCharging = true;
+        CurrentPhase = EChargedProjectilePhase.Charge;
+        _animator.SetTrigger(ChargeHash);
+    }
+
+    /// <summary>
+    /// Called when the player releases the button after holding long enough: ends the
+    /// Charge phase and runs Execute -> Dissipate automatically.
+    /// </summary>
+    /// <param name="chargeRatio">how fully the attack was charged, 0.0 (min) - 1.0 (full)</param>
+    public void Release(float damage, float chargeRatio)
+    {
+        if (!_isCharging) return;
+
+        _isCharging = false;
+        dealtDamage = damage;
+        ApplyPoseFromFollowPoint();
 
         if (_phaseRoutine != null) StopCoroutine(_phaseRoutine);
-        _phaseRoutine = StartCoroutine(PhaseRoutine(firePointTransform.up));
+        _phaseRoutine = StartCoroutine(PhaseRoutine(_followPoint.up));
+    }
+
+    /// <summary>
+    /// Called when the player releases the button too early: drops the charge effect
+    /// without dealing any damage.
+    /// </summary>
+    public void CancelCharge()
+    {
+        if (!_isCharging) return;
+        _isCharging = false;
+        ReturnToPool();
     }
 
     private IEnumerator PhaseRoutine(Vector2 fireDirection)
     {
-        // ---- Charge: windup, no movement, no damage ----
-        CurrentPhase = EChargedProjectilePhase.Charge;
-        _animator.SetTrigger(ChargeHash);
-        yield return new WaitForSeconds(chargePhaseDuration);
-
         // ---- Execute: moves (Projectile mode only), then periodically bursts AoE damage ----
         CurrentPhase = EChargedProjectilePhase.Execute;
         _animator.SetTrigger(ExecuteHash);
@@ -187,7 +227,13 @@ public class ChargedProjectileBase : MonoBehaviour, IResetable
 
         foreach (var hit in hits)
         {
+            // Physics2D.Overlap* ignores Physics2D.IgnoreCollision, so skip the caster (and any of its
+            // colliders, not just the first one) by object instead
             if (hit == _instigatorCollider) continue;
+            if (hit.gameObject == instigator || hit.transform.IsChildOf(instigator.transform)) continue;
+
+            // overlap queries also ignore the layer collision matrix, so only hit the same foreground/background side
+            if (!LayerManager.IsSameSide(gameObject, hit.gameObject)) continue;
 
             // prevent team kill
             string targetLayerName = LayerMask.LayerToName(hit.gameObject.layer);
@@ -207,6 +253,8 @@ public class ChargedProjectileBase : MonoBehaviour, IResetable
     {
         _isFired = false;
         _isRotating = false;
+        _isCharging = false;
+        _followPoint = null;
         _phaseRoutine = null;
 
         if (_instigatorCollider != null)
