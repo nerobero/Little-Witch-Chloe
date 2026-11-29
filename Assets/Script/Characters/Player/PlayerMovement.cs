@@ -29,11 +29,18 @@ public class PlayerMovement : BaseCharacterMovement
     [SerializeField] private SpriteRenderer _childSpriteRender;
     
     [SerializeField] private float blinkCooldownTime = 3.0f;
+    [SerializeField] private float dashInitialSpeed = 12f;
+    [SerializeField] private float dashDeceleration = 30f;
+
+    private float dashVelocity;
+    [SerializeField] private float dashCooldownTime = 3.0f;
     private bool canBlink = true;
+    private bool canDash = true;
     public event Action<float> OnBlinkCooldown;
+    public event Action<float> OnDashCooldown;
     private IBlinkStrategy _blinkStrat;
 
-    WaitForFixedUpdate blinkCooldown = new WaitForFixedUpdate();
+    WaitForFixedUpdate CooldownTimerHandle = new WaitForFixedUpdate();
 
     protected override void Awake()
     {
@@ -90,9 +97,18 @@ public class PlayerMovement : BaseCharacterMovement
         if (MoveDir > -0.3f && MoveDir < 0.3f)
             MoveDir = 0f;
 
+        dashVelocity  = Mathf.MoveTowards(
+        dashVelocity,
+        0f,
+        dashDeceleration * Time.fixedDeltaTime
+    );
+
         // moving the rigidbody:
         // the y-axis remains constant here.
-        _rb.linearVelocity = new Vector2(MoveDir * speed, _rb.linearVelocity.y);
+        _rb.linearVelocity = new Vector2(
+        MoveDir * speed + dashVelocity,
+        _rb.linearVelocity.y
+    );
         // if (_statusEffects != null && !_statusEffects.CanMove)
         //     MoveDir = 0f;
 
@@ -122,6 +138,7 @@ public class PlayerMovement : BaseCharacterMovement
     {
         base.SetMoveDirection(direction);
         _animController.FlipCharacter(direction);
+        _rb.linearVelocity = new Vector2(MoveDir * speed, _rb.linearVelocity.y);
     }
 
     /// <summary>
@@ -307,6 +324,21 @@ public class PlayerMovement : BaseCharacterMovement
         return IsBackground ? _bgLayerIndex : _fgLayerIndex;
     }
 
+    public void OnDash()
+    {
+        if (!canDash) return;
+
+        canDash = false;
+
+        float direction = MoveDir != 0
+            ? Mathf.Sign(MoveDir)
+            : (_animController.IsFacingRight ? 1f : -1f);
+
+        dashVelocity = direction * dashInitialSpeed;
+
+        StartCoroutine(DashCooltimeChk(dashCooldownTime));
+    }
+
     #region Cooltime
     IEnumerator BlinkCooltimeChk(float cool)
     {
@@ -317,10 +349,24 @@ public class PlayerMovement : BaseCharacterMovement
         {
             cool -= Time.deltaTime;
             OnBlinkCooldown?.Invoke(cool);
-            yield return blinkCooldown;
+            yield return CooldownTimerHandle;
         }
 
         canBlink = true;
+    }
+
+    IEnumerator DashCooltimeChk(float cool)
+    {
+        UIManager.Instance.Get<UIPlayerHUD>().SlotCooldown(cool, Types.EAbilityType.Dash);
+
+        while(cool > 1.0f)
+        {
+            cool -= Time.deltaTime;
+            OnDashCooldown?.Invoke(cool);
+            yield return CooldownTimerHandle;
+        }
+        
+        canDash = true;
     }
     #endregion
 

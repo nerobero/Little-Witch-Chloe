@@ -182,7 +182,8 @@ namespace Types
         None = 0,
         Flying,
         Blink,
-
+        Dash,
+        
     }
 
 
