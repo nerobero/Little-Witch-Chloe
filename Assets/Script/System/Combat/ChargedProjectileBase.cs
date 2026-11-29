@@ -104,8 +104,13 @@ public class ChargedProjectileBase : MonoBehaviour, IResetable
     private void ApplyPoseFromFollowPoint()
     {
         // the fire point's up vector points at the cursor, so the aim angle is its z rotation + 90
-        float aimAngle = _followPoint.eulerAngles.z + 90f;
-        transform.SetPositionAndRotation(_followPoint.position, Quaternion.Euler(0f, 0f, aimAngle + spriteAngleOffset));
+        float aimAngle = _followPoint.eulerAngles.z + 90f + spriteAngleOffset;
+
+        // skip the write when the aim hasn't moved, so a still cursor causes no transform/physics sync
+        if (transform.position == _followPoint.position && Mathf.Approximately(transform.eulerAngles.z, Mathf.Repeat(aimAngle, 360f)))
+            return;
+
+        transform.SetPositionAndRotation(_followPoint.position, Quaternion.Euler(0f, 0f, aimAngle));
     }
 
     /// <summary>
@@ -120,6 +125,10 @@ public class ChargedProjectileBase : MonoBehaviour, IResetable
 
         if (_collider != null && _instigatorCollider != null)
             Physics2D.IgnoreCollision(_collider, _instigatorCollider, true);
+
+        // the collider isn't used for damage (AoE overlap queries do that), so keep it off while
+        // the effect follows the cursor to avoid re-evaluating trigger overlaps every frame
+        if (_collider != null) _collider.enabled = false;
 
         _followPoint = firePointTransform;
         _isBackground = firedAtBackground;
@@ -146,6 +155,7 @@ public class ChargedProjectileBase : MonoBehaviour, IResetable
         _isCharging = false;
         dealtDamage = damage;
         ApplyPoseFromFollowPoint();
+        if (_collider != null) _collider.enabled = true;
 
         if (_phaseRoutine != null) StopCoroutine(_phaseRoutine);
         _phaseRoutine = StartCoroutine(PhaseRoutine(_followPoint.up));

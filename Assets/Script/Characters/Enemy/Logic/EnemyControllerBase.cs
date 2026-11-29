@@ -69,6 +69,7 @@ public class EnemyControllerBase : MonoBehaviour, IResetable, IStatusEffect
         enemyStat = GetComponent<EnemyCharacterBase>();
         //statusEffects = GetComponent<StatusEffectController>();
         _interval = new WaitForSecondsTracked(0f);
+        _detectElapsed = UnityEngine.Random.Range(0f, DETECT_INTERVAL); // stagger enemies across ticks
         // _animator = GetComponent<PlayerAnimator>();
     }
 
@@ -94,8 +95,17 @@ public class EnemyControllerBase : MonoBehaviour, IResetable, IStatusEffect
         DetectPlayer();
     }
 
+    // detection runs on a fixed interval instead of every physics tick
+    private const float DETECT_INTERVAL = 0.1f;
+    private float _detectElapsed;
+
     protected virtual void DetectPlayer()
     {
+        _detectElapsed += Time.fixedDeltaTime;
+        if (_detectElapsed < DETECT_INTERVAL) return;
+        float elapsed = _detectElapsed; // real time since the last detection pass
+        _detectElapsed = 0f;
+
         Collider2D hit;
         PlayerMovement playerMove = null;
         Vector3 worldEyePoint = transform.TransformPoint(eyePoint); 
@@ -171,7 +181,7 @@ public class EnemyControllerBase : MonoBehaviour, IResetable, IStatusEffect
         // already has target
         if (_hasTarget)
         {
-            targetTimer -= Time.deltaTime; // Reduce the timer
+            targetTimer -= elapsed; // Reduce the timer
 
             // the timer is over
             if (targetTimer <= 0)

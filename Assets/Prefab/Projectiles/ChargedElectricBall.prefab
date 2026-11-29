@@ -14,7 +14,7 @@ GameObject:
   - component: {fileID: 3451724775554226307}
   - component: {fileID: 1837444895177794410}
   - component: {fileID: 538365110356422491}
-  m_Layer: 0
+  m_Layer: 11
   m_Name: ChargedElectricBall
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -127,7 +127,7 @@ Animator:
   m_GameObject: {fileID: 1689154487036579685}
   m_Enabled: 1
   m_Avatar: {fileID: 0}
-  m_Controller: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: 6fccbfdf8c7ab4a43a729110ef3f7172, type: 2}
   m_CullingMode: 0
   m_UpdateMode: 0
   m_ApplyRootMotion: 0
@@ -153,14 +153,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ChargedProjectileBase
   deliveryMode: 0
   dealtDamage: 40
-  speed: 4
+  speed: 10
   spawnType: 23
   elementType: 7
   fmodEventName: 
-  chargePhaseDuration: 0.3
+  spriteAngleOffset: 0
   executePhaseDuration: 2
   dissipatePhaseDuration: 0.3
-  flightDuration: 1
+  flightDuration: 2
   rotationSpeed: 180
   damageTickInterval: 1
   damageRadius: 1

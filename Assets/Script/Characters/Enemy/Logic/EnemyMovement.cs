@@ -47,6 +47,10 @@ public class EnemyMovement : BaseCharacterMovement
 
     [SerializeField] protected bool isArrived = true;
 
+    // obstacle/ground raycasts run once per this many FixedUpdate ticks
+    private const int CHECK_TICK_INTERVAL = 3;
+    private int _checkTickCounter;
+
 
     // @TODO: Add a serialized private/public PlayerAnimControl class reference here
 
@@ -61,6 +65,7 @@ public class EnemyMovement : BaseCharacterMovement
         //
         _spriteRender = GetComponent<SpriteRenderer>();
         _animController = GetComponent<EnemyAnimController>();
+        _checkTickCounter = Random.Range(0, CHECK_TICK_INTERVAL); // stagger enemies so checks don't all land on one tick
 
         int layerIndex = (int)Mathf.Log(_isBackground ? bgEnemyLayer : fgEnemyLayer, 2);
         gameObject.layer = layerIndex;
@@ -102,14 +107,21 @@ public class EnemyMovement : BaseCharacterMovement
             _rb.linearVelocity = new Vector2(MoveDir * speed, _rb.linearVelocity.y); 
             // _rb.linearVelocity = new Vector2(MoveDir * GetModifiedMoveSpeed(), _rb.linearVelocity.y); 
 
-            // Check obstacles for jump
-            if(IsGrounded)
+            // the raycast checks only run every few physics ticks (staggered per instance);
+            // the velocity above is still applied every tick
+            if(++_checkTickCounter >= CHECK_TICK_INTERVAL)
             {
-                CheckObstacles();
-            }
+                _checkTickCounter = 0;
 
-            // Check if grounded
-            CheckGround();
+                // Check obstacles for jump
+                if(IsGrounded)
+                {
+                    CheckObstacles();
+                }
+
+                // Check if grounded
+                CheckGround();
+            }
 
             // Check if arrived to the target position
             CheckArrived();

@@ -11,11 +11,18 @@ public class BlobShadowController : BaseBlobShadow
     protected override void OnEnable()
     {
         base.OnEnable();
+        _lastShadowPos = new Vector3(float.NaN, 0f, 0f); // force a recalculation after (re)enable
     }
 
     // Update is called once per frame
+    private Vector3 _lastShadowPos = new Vector3(float.NaN, 0f, 0f);
+
     private void FixedUpdate()
     {
+        // ground under a standing character doesn't change, so skip the raycast until it moves
+        if ((transform.position - _lastShadowPos).sqrMagnitude < 0.0001f) return;
+        _lastShadowPos = transform.position;
+
         CalculateShadowPosition();
         // if(shadow != null)
         // {    
