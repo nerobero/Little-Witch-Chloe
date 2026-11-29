@@ -327,6 +327,7 @@ public class PlayerMovement : BaseCharacterMovement
     public void OnDash()
     {
         if (!canDash) return;
+        if(!GameManager.Instance.IsSpellUnlocked(Types.EAbilityType.Dash)) return;
 
         canDash = false;
 
