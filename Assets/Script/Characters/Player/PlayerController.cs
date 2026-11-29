@@ -333,6 +333,14 @@ public class PlayerController : MonoBehaviour, PlayerInput.IBaseInputActionActio
         }
     }
 
+    public void OnDash(InputAction.CallbackContext context)
+    {
+        if(context.performed)
+        {
+            PlayerMove.OnDash();
+        }
+    }
+
     #region UI Input
     public void OnUnpause(InputAction.CallbackContext context)
     {
