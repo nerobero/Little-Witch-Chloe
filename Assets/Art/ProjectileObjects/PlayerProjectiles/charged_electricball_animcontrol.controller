@@ -210,7 +210,7 @@ AnimatorStateMachine:
     m_Position: {x: 30, y: 220, z: 0}
   - serializedVersion: 1
     m_State: {fileID: -6520610412690921232}
-    m_Position: {x: 40, y: 340, z: 0}
+    m_Position: {x: 30, y: 340, z: 0}
   - serializedVersion: 1
     m_State: {fileID: -5796136203409468766}
     m_Position: {x: 620, y: 340, z: 0}
@@ -232,7 +232,7 @@ AnimatorState:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: charged_electricball_execute
-  m_Speed: 2
+  m_Speed: 2.75
   m_CycleOffset: 0
   m_Transitions:
   - {fileID: -3414900037427681567}
