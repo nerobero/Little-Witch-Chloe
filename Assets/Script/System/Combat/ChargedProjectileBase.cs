@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using Types;
 
@@ -37,6 +38,8 @@ public class ChargedProjectileBase : MonoBehaviour, IResetable
     [Header("Execute - Projectile mode only")]
     // how long it travels before settling in place to start bursting; ignored in Stationary mode
     [SerializeField] private float flightDuration = 1f;
+    // when true, anything the projectile touches while flying takes damage once (same shape as the AoE)
+    [SerializeField] private bool damageDuringFlight = true;
 
     [Header("Execute - Stationary mode only")]
     // cosmetic spin while it sits in place bursting; ignored in Projectile mode
@@ -65,6 +68,7 @@ public class ChargedProjectileBase : MonoBehaviour, IResetable
     private bool _isBackground;
     private bool _isRotating = false;
     private bool _isCharging = false;
+    private readonly HashSet<StatManager> _flightHits = new HashSet<StatManager>();
     private Transform _followPoint;
     private Coroutine _phaseRoutine;
 
@@ -185,7 +189,24 @@ public class ChargedProjectileBase : MonoBehaviour, IResetable
         {
             float flightTime = Mathf.Min(flightDuration, executePhaseDuration);
             _projRB.linearVelocity = fireDirection * speed;
-            yield return new WaitForSeconds(flightTime);
+
+            if (damageDuringFlight)
+            {
+                // check every physics step so nothing is skipped between ticks; each target is hit once per flight
+                _flightHits.Clear();
+                float flown = 0f;
+                while (flown < flightTime)
+                {
+                    DealBurstDamage(_flightHits);
+                    yield return new WaitForFixedUpdate();
+                    flown += Time.fixedDeltaTime;
+                }
+            }
+            else
+            {
+                yield return new WaitForSeconds(flightTime);
+            }
+
             _projRB.linearVelocity = Vector2.zero;
 
             burstDuration = executePhaseDuration - flightTime;
@@ -212,21 +233,24 @@ public class ChargedProjectileBase : MonoBehaviour, IResetable
         if (deliveryMode == EChargedDeliveryMode.Stationary)
             _isRotating = true;
 
+        // always burst at least once, even if flight used up the whole Execute phase (duration <= 0)
         float elapsed = 0f;
-        while (elapsed < duration)
+        do
         {
             DealBurstDamage();
             _animator.SetTrigger(BurstHash);
 
             float wait = Mathf.Min(damageTickInterval, duration - elapsed);
-            yield return new WaitForSeconds(wait);
-            elapsed += wait;
+            if (wait > 0f) yield return new WaitForSeconds(wait);
+            elapsed += Mathf.Max(wait, 0f);
         }
+        while (elapsed < duration);
 
         _isRotating = false;
     }
 
-    private void DealBurstDamage()
+    // alreadyHit: when given, targets already in the set are skipped and new targets are added (one hit per target)
+    private void DealBurstDamage(HashSet<StatManager> alreadyHit = null)
     {
         string instigatorLayerName = LayerMask.LayerToName(instigator.layer);
         // capsule size.x is the total length (the two end-cap centers are damageHalfHeight apart,
@@ -251,6 +275,7 @@ public class ChargedProjectileBase : MonoBehaviour, IResetable
 
             var stats = hit.GetComponent<StatManager>();
             if (stats == null) continue;
+            if (alreadyHit != null && !alreadyHit.Add(stats)) continue;
 
             stats.TakeDamageHelper(instigator, dealtDamage, elementType);
         }
